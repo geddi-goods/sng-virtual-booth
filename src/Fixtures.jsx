@@ -10,7 +10,8 @@ const INK = '#161616'
 export const FIXTURE_PRESETS = {
   plinth: { type: 'plinth', label: 'Plinth', widthCm: 40, depthCm: 40, heightCm: 100, color: '#f6f5f1', rotation: 0 },
   podium: { type: 'podium', label: 'Podium', widthCm: 120, depthCm: 80, heightCm: 15, color: '#f6f5f1', rotation: 0 },
-  text: { type: 'graphic', label: 'Wall text', text: 'SASKIA NEUMAN GALLERY', color: '#161616', widthCm: 120, heightCm: 10, depthCm: 0.2 },
+  logo: { type: 'graphic', label: 'Gallery logo', text: 'SASKIA NEUMAN GALLERY', color: '#161616', widthCm: 120, heightCm: 10, depthCm: 0.2 },
+  text: { type: 'graphic', label: 'Wall text', text: 'Artist name', color: '#161616', widthCm: 60, heightCm: 10, depthCm: 0.2 },
 }
 
 function Block({ f, selected, editing }) {
@@ -40,16 +41,18 @@ function useTextTexture(text, color) {
     const font = '700 160px Protokoll, Helvetica, sans-serif'
     const c = document.createElement('canvas')
     const g = c.getContext('2d')
+    const spacing = '3.2px' // 0.02em, as in the gallery's wordmark
     g.font = font
+    g.letterSpacing = spacing
     const lines = (text || ' ').split('\n')
     const width = Math.max(...lines.map((l) => g.measureText(l).width), 10)
     const lineH = 190
     c.width = Math.ceil(width + 20)
     c.height = lineH * lines.length + 20
     g.font = font
+    g.letterSpacing = spacing
     g.fillStyle = color
     g.textBaseline = 'top'
-    // tighten the letter-spacing a touch, like the gallery wordmark
     lines.forEach((l, i) => g.fillText(l, 10, 10 + i * lineH + 12))
     const t = new THREE.CanvasTexture(c)
     t.colorSpace = THREE.SRGBColorSpace

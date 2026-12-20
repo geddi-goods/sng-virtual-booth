@@ -194,8 +194,8 @@ function AddMenu() {
     const { label, ...f } = FIXTURE_PRESETS[preset]
     s.addFixture({ ...f, placement: { floor: true, x: menu.at.x, z: menu.at.z } })
   }
-  const addText = () => {
-    const { label, ...f } = FIXTURE_PRESETS.text
+  const addText = (preset = 'text') => {
+    const { label, ...f } = FIXTURE_PRESETS[preset]
     s.addFixture({ ...f, placement: { wall: menu.at.wall, u: menu.at.u, v: menu.at.v } })
   }
   const addImage = async (file) => {
@@ -220,8 +220,9 @@ function AddMenu() {
         </>
       ) : (
         <>
-          <button onClick={addText}>Text</button>
-          <button onClick={() => fileRef.current.click()}>Logo or graphic…</button>
+          <button onClick={() => addText('logo')}>Gallery logo</button>
+          <button onClick={() => addText('text')}>Text</button>
+          <button onClick={() => fileRef.current.click()}>Upload a graphic…</button>
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => addImage(e.target.files[0])} />
         </>
       )}
