@@ -87,6 +87,7 @@ function BoothPanel() {
   const setBooth = useStore((s) => s.setBooth)
   const showFigure = useStore((s) => s.showFigure)
   const showGrid = useStore((s) => s.showGrid)
+  const showFair = useStore((s) => s.showFair)
   const set = useStore((s) => s.set)
   const area = booth.width * booth.depth
   return (
@@ -122,6 +123,7 @@ function BoothPanel() {
       <div className="row">
         <Toggle label="Visitor for scale" checked={showFigure} onChange={(showFigure) => set({ showFigure })} />
         <Toggle label="Floor grid (50 cm)" checked={showGrid} onChange={(showGrid) => set({ showGrid })} />
+        <Toggle label="Fair around the booth" checked={showFair} onChange={(showFair) => set({ showFair })} />
       </div>
     </details>
   )

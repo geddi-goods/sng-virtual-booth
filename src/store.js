@@ -58,6 +58,8 @@ export const useStore = create(
       view: 'overview', // overview | eye | plan
       showFigure: true,
       showGrid: true,
+      showFair: true,
+      mode: new URLSearchParams(location.search).has('view') ? 'view' : 'edit', // edit | view
       lockHeight: true,
       dragging: false,
 
@@ -175,7 +177,7 @@ export const useStore = create(
     {
       name: 'booth-layout',
       storage: createJSONStorage(() => idbStorage),
-      partialize: (s) => ({ booth: s.booth, works: s.works, showFigure: s.showFigure, showGrid: s.showGrid, lockHeight: s.lockHeight }),
+      partialize: (s) => ({ booth: s.booth, works: s.works, showFigure: s.showFigure, showGrid: s.showGrid, showFair: s.showFair, lockHeight: s.lockHeight }),
       onRehydrateStorage: () => async (state) => {
         if (!state) return
         const images = {}

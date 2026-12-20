@@ -15,6 +15,8 @@ const VIEWS = [
 const HINTS = {
   overview: 'Drag to orbit · right-drag to pan · scroll to zoom · drag a work to move it',
   eye: 'Drag to look around · W A S D to walk · drag a work to move it',
+  viewOverview: 'Drag to orbit · scroll to zoom · click a work to go to it',
+  viewEye: 'Drag to look around · arrow keys or W A S D to walk · click a work to go to it',
   plan: 'Drag to pan · scroll to zoom',
 }
 
@@ -39,7 +41,7 @@ function useKeyboard() {
       const s = useStore.getState()
       const work = s.works.find((w) => w.id === s.selectedId)
       if (e.key === 'Escape') return s.select(null)
-      if (!work?.placement) return
+      if (s.mode !== 'edit' || !work?.placement) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         return s.unhangWork(work.id)
@@ -59,6 +61,9 @@ function useKeyboard() {
 export default function App() {
   const view = useStore((s) => s.view)
   const setView = useStore((s) => s.setView)
+  const mode = useStore((s) => s.mode)
+  const set = useStore((s) => s.set)
+  const hint = mode === 'view' && view !== 'plan' ? HINTS[view === 'eye' ? 'viewEye' : 'viewOverview'] : HINTS[view]
   const [dropActive, setDropActive] = useState(false)
   const stage = useRef()
   useKeyboard()
@@ -85,7 +90,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={'app ' + mode}>
       <main
         className={'stage' + (dropActive ? ' drop' : '')}
         ref={stage}
@@ -94,7 +99,7 @@ export default function App() {
           setDropActive(true)
         }}
         onDragLeave={() => setDropActive(false)}
-        onDrop={onDrop}
+        onDrop={mode === 'edit' ? onDrop : undefined}
       >
         <Scene />
         <div className="views">
@@ -104,10 +109,13 @@ export default function App() {
             </button>
           ))}
         </div>
-        <div className="hint">{HINTS[view]}</div>
-        <SelectionBadge />
+        <div className="hint">{hint}</div>
+        <button className="mode" onClick={() => set({ mode: mode === 'edit' ? 'view' : 'edit', selectedId: null })}>
+          {mode === 'edit' ? 'Preview' : 'Edit'}
+        </button>
+        {mode === 'edit' ? <SelectionBadge /> : <ViewerOverlay />}
       </main>
-      <Sidebar />
+      {mode === 'edit' && <Sidebar />}
     </div>
   )
 }
@@ -126,5 +134,32 @@ function SelectionBadge() {
       {Math.round(work.placement.v * 100)} cm
       <span className="keys">← → ↑ ↓ nudge 1 cm (shift 10 cm) · Delete takes it off the wall</span>
     </div>
+  )
+}
+
+// Viewer mode: gallery wordmark, booth title and a caption for the chosen work.
+function ViewerOverlay() {
+  const booth = useStore((s) => s.booth)
+  const work = useStore((s) => s.works.find((w) => w.id === s.selectedId))
+  return (
+    <>
+      <div className="masthead">
+        <div className="logo">SASKIA NEUMAN GALLERY</div>
+        <div>{booth.name}</div>
+      </div>
+      {work && (
+        <div className="caption">
+          {work.artist && <b>{work.artist}</b>}
+          <div>
+            <i>{work.title}</i>
+            {work.year ? `, ${work.year}` : ''}
+          </div>
+          <div className="dim">
+            {work.heightCm} × {work.widthCm}
+            {work.depthCm > 4 ? ` × ${work.depthCm}` : ''} cm
+          </div>
+        </div>
+      )}
+    </>
   )
 }

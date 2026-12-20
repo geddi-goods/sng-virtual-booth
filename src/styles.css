@@ -129,3 +129,16 @@ button.mini { padding: 3px 8px; font-size: 12px; }
 
 .files { display: flex; gap: 6px; padding: 12px 20px; border-top: 1px solid var(--ink); }
 .files button:not(.ghost) { flex: 1; }
+
+.mode {
+  position: absolute; top: 14px; right: 14px; background: var(--paper); font-weight: 700; font-size: 11px;
+  letter-spacing: .03em; text-transform: uppercase; padding: 7px 14px;
+}
+.masthead { position: absolute; top: 22px; left: 24px; pointer-events: none; }
+.masthead .logo { margin-bottom: 4px; }
+.caption {
+  position: absolute; left: 24px; bottom: 48px; background: var(--paper); padding: 14px 18px; min-width: 220px;
+  border-top: 1px solid var(--ink); pointer-events: none; line-height: 1.35;
+}
+.caption .dim { color: var(--muted); margin-top: 4px; font-size: 13px; }
+.app.view .views { top: 18px; }
