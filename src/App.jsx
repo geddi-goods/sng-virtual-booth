@@ -4,7 +4,7 @@ import Scene, { sceneBridge } from './Scene.jsx'
 import Sidebar from './Sidebar.jsx'
 import { useStore } from './store.js'
 import { pickWall, getWall, round } from './geometry.js'
-import { loadImageFile, titleFromFilename } from './images.js'
+import { loadImageFile, titleFromFilename, fileToDataUrl } from './images.js'
 
 const VIEWS = [
   ['overview', 'Overview'],
@@ -42,6 +42,14 @@ function useKeyboard() {
       const work = s.works.find((w) => w.id === s.selectedId)
       if (e.key === 'Escape') return s.select(null)
       if (s.mode !== 'edit' || !work?.placement) return
+      if (work.placement.floor) {
+        const step = e.shiftKey ? 0.1 : 0.01
+        const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
+        if (e.key === 'Delete' || e.key === 'Backspace') return e.preventDefault(), s.unhangWork(work.id)
+        if (!d) return
+        e.preventDefault()
+        return s.updateWork(work.id, { placement: { floor: true, x: work.placement.x + d[0], z: work.placement.z + d[1] } })
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         return s.unhangWork(work.id)
@@ -79,9 +87,16 @@ export default function App() {
       s.hangWork(workId, hit?.wall.id, hit?.u, v)
       return
     }
-    const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'))
+    const files = [...e.dataTransfer.files]
     let offset = 0
     for (const file of files) {
+      if (/\.(glb|gltf)$/i.test(file.name)) {
+        const id = await s.addObject(await fileToDataUrl(file), titleFromFilename(file.name))
+        s.hangWork(id, hit?.wall.id, hit ? hit.u + offset : undefined, v)
+        offset += 0.5
+        continue
+      }
+      if (!file.type.startsWith('image/')) continue
       const { dataUrl, aspect } = await loadImageFile(file)
       const id = await s.addWork(dataUrl, aspect, titleFromFilename(file.name))
       s.hangWork(id, hit?.wall.id, hit ? hit.u + offset : undefined, v)
@@ -123,7 +138,7 @@ export default function App() {
 function SelectionBadge() {
   const work = useStore((s) => s.works.find((w) => w.id === s.selectedId))
   const booth = useStore((s) => s.booth)
-  if (!work?.placement) return null
+  if (!work?.placement || work.placement.floor) return null
   const wall = getWall(booth, work.placement.wall)
   if (!wall) return null
   const left = (work.placement.u - work.widthCm / 200) * 100

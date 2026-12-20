@@ -15,3 +15,12 @@ export async function loadImageFile(file, maxSide = 2048) {
 export function titleFromFilename(name) {
   return name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Untitled'
 }
+
+export function fileToDataUrl(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader()
+    r.onload = () => res(r.result)
+    r.onerror = rej
+    r.readAsDataURL(file)
+  })
+}

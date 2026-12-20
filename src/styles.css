@@ -142,3 +142,7 @@ button.mini { padding: 3px 8px; font-size: 12px; }
 }
 .caption .dim { color: var(--muted); margin-top: 4px; font-size: 13px; }
 .app.view .views { top: 18px; }
+
+.thumb3d { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--ink); font-weight: 700; font-size: 12px; }
+.rot .field { margin-bottom: 4px; }
+.rot .mini { width: 100%; }

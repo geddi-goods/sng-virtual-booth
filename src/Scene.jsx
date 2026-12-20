@@ -5,12 +5,13 @@ import { EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { useStore } from './store.js'
-import { getWalls, getWall, wallPoint, rayWall, pickWall, round, WALL_THICKNESS } from './geometry.js'
+import { getWalls, getWall, wallPoint, WALL_THICKNESS } from './geometry.js'
+import { sceneBridge, useWorkPointer } from './interaction.js'
+import ObjectWork from './Objects.jsx'
 import { carpetTexture } from './textures.js'
 import FairHall, { BoothTruss, Person, wallMat } from './FairHall.jsx'
 
-// Lets the HTML side (drag-and-drop, fly-to) reach into the scene.
-export const sceneBridge = { camera: null, gl: null, fly: null }
+export { sceneBridge }
 
 const INK = '#161616'
 const BG = '#dedcd6'
@@ -54,18 +55,6 @@ function useImageTexture(dataUrl) {
   }, [dataUrl])
 }
 
-// Where to stand to look at a work: in front of it, at eye height.
-export function viewpointFor(work, booth) {
-  const wall = getWall(booth, work.placement?.wall)
-  if (!wall) return null
-  const size = Math.max(work.widthCm, work.heightCm) / 100
-  const room = wall.id === 'back' || wall.id === 'front' ? booth.depth : booth.width
-  const dist = Math.min(Math.max(size * 1.7, 1.6), room - 0.4)
-  const eye = wallPoint(wall, work.placement.u, 1.6, dist).position
-  const look = wallPoint(wall, work.placement.u, work.placement.v, 0).position
-  return { pos: eye, look }
-}
-
 function Artwork({ work }) {
   const booth = useStore((s) => s.booth)
   const dataUrl = useStore((s) => s.images[work.imageId])
@@ -73,47 +62,7 @@ function Artwork({ work }) {
   const editing = useStore((s) => s.mode === 'edit')
   const texture = useImageTexture(dataUrl)
   const front = useMemo(() => texture && new THREE.MeshStandardMaterial({ map: texture, roughness: 0.72 }), [texture])
-  const drag = useRef(null)
-
-  const onPointerDown = (e) => {
-    e.stopPropagation()
-    const s = useStore.getState()
-    s.select(work.id)
-    if (s.mode !== 'edit') {
-      const vp = viewpointFor(work, s.booth)
-      if (vp && s.view === 'plan') s.setView('overview')
-      if (vp) setTimeout(() => sceneBridge.fly?.(vp.pos, vp.look), s.view === 'plan' ? 60 : 0)
-      return
-    }
-    const wall = getWall(s.booth, work.placement.wall)
-    const hit = wall && rayWall(e.ray, wall, s.booth.height)
-    if (!hit) return
-    e.target.setPointerCapture(e.pointerId)
-    drag.current = { wall: wall.id, du: work.placement.u - hit.u, dv: work.placement.v - hit.v }
-    s.set({ dragging: true })
-    document.body.style.cursor = 'grabbing'
-  }
-
-  const onPointerMove = (e) => {
-    if (!drag.current) return
-    e.stopPropagation()
-    const s = useStore.getState()
-    const current = s.works.find((w) => w.id === work.id)
-    const hit = pickWall(e.ray, s.booth)
-    if (!hit || !current?.placement) return
-    if (hit.wall.id !== drag.current.wall) drag.current = { wall: hit.wall.id, du: 0, dv: 0 }
-    const u = round(hit.u + drag.current.du)
-    const v = s.lockHeight ? current.placement.v : round(hit.v + drag.current.dv)
-    s.updateWork(work.id, { placement: { wall: hit.wall.id, u, v } })
-  }
-
-  const onPointerUp = (e) => {
-    if (!drag.current) return
-    e.target.releasePointerCapture?.(e.pointerId)
-    drag.current = null
-    useStore.getState().set({ dragging: false })
-    document.body.style.cursor = 'grab'
-  }
+  const pointer = useWorkPointer(work)
 
   const wall = getWall(booth, work.placement.wall)
   if (!front || !wall) return null
@@ -128,11 +77,7 @@ function Artwork({ work }) {
       material={[edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, front, edgeMaterial]}
       castShadow
       receiveShadow
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerOver={() => (document.body.style.cursor = editing ? 'grab' : 'pointer')}
-      onPointerOut={() => (document.body.style.cursor = '')}
+      {...pointer}
     >
       <boxGeometry args={[w, h, d]} />
       {selected && editing && <Edges color={INK} lineWidth={2} scale={1.012} />}
@@ -367,9 +312,9 @@ function SceneContent() {
       )}
       <Walls booth={booth} />
       <BoothTruss booth={booth} />
-      {works.filter((w) => w.placement).map((w) => (
-        <Artwork key={w.id} work={w} />
-      ))}
+      {works.filter((w) => w.placement).map((w) =>
+        w.kind === 'object' ? <ObjectWork key={w.id} work={w} /> : <Artwork key={w.id} work={w} />,
+      )}
       {showFigure && <Person position={[-booth.width / 2 + 0.9, 0, booth.depth / 2 - 0.6]} rotation={Math.PI * 0.85} height={1.75} color="#55524c" />}
       {view === 'plan' && (
         <>

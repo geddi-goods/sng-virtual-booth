@@ -46,6 +46,14 @@ function freeSpot(walls, works, work) {
   return best
 }
 
+// Keep a floor-standing object (and its plinth) inside the booth.
+function clampFloor(booth, work, p) {
+  const half = Math.max(work.widthCm, work.depthCm, work.plinth?.on ? Math.max(work.plinth.widthCm, work.plinth.depthCm) : 0) / 200
+  const mx = Math.max(booth.width / 2 - half, 0)
+  const mz = Math.max(booth.depth / 2 - half, 0)
+  return { floor: true, x: round(Math.min(mx, Math.max(-mx, p.x))), z: round(Math.min(mz, Math.max(-mz, p.z))) }
+}
+
 const uid = () => Math.random().toString(36).slice(2, 10)
 
 export const useStore = create(
@@ -69,6 +77,7 @@ export const useStore = create(
           // keep hung works on their wall and inside it; unhang works whose wall was removed
           const works = s.works.map((w) => {
             if (!w.placement) return w
+            if (w.placement.floor) return { ...w, placement: clampFloor(booth, w, w.placement) }
             const wall = getWall(booth, w.placement.wall)
             if (!wall) return { ...w, placement: null }
             return { ...w, placement: { wall: wall.id, ...clampPlacement(wall, booth, w, w.placement.u, w.placement.v) } }
@@ -97,12 +106,39 @@ export const useStore = create(
         return id
       },
 
+      // A 3D object (glTF/GLB). Its size comes from the model once loaded; sizeCm is its longest side.
+      addObject: async (dataUrl, title) => {
+        const id = uid()
+        const imageId = uid()
+        await idbSet('img:' + imageId, dataUrl)
+        const work = {
+          id,
+          imageId,
+          kind: 'object',
+          title: title || 'Untitled',
+          artist: '',
+          year: '',
+          sizeCm: 30,
+          widthCm: 30,
+          heightCm: 30,
+          depthCm: 30,
+          rotation: [0, 0, 0], // degrees, to stand the model the right way up
+          mount: 'wall', // wall (on a bracket) | floor
+          bracketCm: 12,
+          plinth: { on: true, widthCm: 40, depthCm: 40, heightCm: 90 },
+          placement: null,
+        }
+        set((s) => ({ works: [...s.works, work], images: { ...s.images, [imageId]: dataUrl } }))
+        return id
+      },
+
       updateWork: (id, patch) =>
         set((s) => ({
           works: s.works.map((w) => {
             if (w.id !== id) return w
             const next = { ...w, ...patch }
-            if (next.placement) {
+            if (next.placement?.floor) next.placement = clampFloor(s.booth, next, next.placement)
+            else if (next.placement) {
               const wall = getWall(s.booth, next.placement.wall)
               if (wall) next.placement = { wall: wall.id, ...clampPlacement(wall, s.booth, next, next.placement.u, next.placement.v) }
             }
@@ -113,6 +149,13 @@ export const useStore = create(
       hangWork: (id, wallId, u, v) => {
         const s = get()
         const work = s.works.find((w) => w.id === id)
+        if (work?.kind === 'object' && work.mount === 'floor') {
+          set({
+            works: s.works.map((w) => (w.id === id ? { ...w, placement: clampFloor(s.booth, w, { floor: true, x: u ?? 0, z: v ?? 0 }) } : w)),
+            selectedId: id,
+          })
+          return
+        }
         const walls = getWalls(s.booth)
         let wall = walls.find((w) => w.id === wallId)
         if (u == null) {

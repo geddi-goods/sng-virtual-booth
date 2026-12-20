@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from './store.js'
 import { getWalls, getWall, WALL_LABELS, round } from './geometry.js'
-import { loadImageFile, titleFromFilename } from './images.js'
+import { loadImageFile, titleFromFilename, fileToDataUrl } from './images.js'
 
 // Number input that lets you type freely and commits on blur / Enter.
 function NumField({ label, value, onChange, step = 1, min, max, suffix, digits = 1 }) {
@@ -131,6 +131,7 @@ function BoothPanel() {
 
 function placementLabel(work) {
   if (!work.placement) return 'In storage'
+  if (work.placement.floor) return work.plinth?.on ? 'On a plinth' : 'On the floor'
   return WALL_LABELS[work.placement.wall]
 }
 
@@ -140,6 +141,7 @@ function WorksPanel() {
   const selectedId = useStore((s) => s.selectedId)
   const select = useStore((s) => s.select)
   const addWork = useStore((s) => s.addWork)
+  const addObject = useStore((s) => s.addObject)
   const hangWork = useStore((s) => s.hangWork)
   const unhangWork = useStore((s) => s.unhangWork)
   const fileInput = useRef()
@@ -149,6 +151,10 @@ function WorksPanel() {
     setBusy(true)
     try {
       for (const file of files) {
+        if (/\.(glb|gltf)$/i.test(file.name)) {
+          select(await addObject(await fileToDataUrl(file), titleFromFilename(file.name)))
+          continue
+        }
         if (!file.type.startsWith('image/')) continue
         const { dataUrl, aspect } = await loadImageFile(file)
         const id = await addWork(dataUrl, aspect, titleFromFilename(file.name))
@@ -175,9 +181,9 @@ function WorksPanel() {
           addFiles([...e.dataTransfer.files])
         }}
       >
-        {busy ? 'Adding…' : 'Add photos of works'}
-        <small>Click or drop images here. Then drag them onto a wall.</small>
-        <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => addFiles([...e.target.files])} />
+        {busy ? 'Adding…' : 'Add works'}
+        <small>Photos of paintings, or 3D models (.glb) of sculptures. Click or drop them here, then drag them onto a wall.</small>
+        <input ref={fileInput} type="file" accept="image/*,.glb,.gltf" multiple hidden onChange={(e) => addFiles([...e.target.files])} />
       </div>
       <ul className="works">
         {works.map((w) => (
@@ -191,7 +197,7 @@ function WorksPanel() {
             }}
             onClick={() => select(w.id)}
           >
-            <img src={images[w.imageId]} alt="" draggable={false} />
+            {w.kind === 'object' ? <div className="thumb3d">3D</div> : <img src={images[w.imageId]} alt="" draggable={false} />}
             <div>
               <b>{w.title}</b>
               <small>
@@ -203,8 +209,8 @@ function WorksPanel() {
                 Off
               </button>
             ) : (
-              <button className="mini" title="Hang on the back wall" onClick={(e) => (e.stopPropagation(), hangWork(w.id))}>
-                Hang
+              <button className="mini" title="Put it in the booth" onClick={(e) => (e.stopPropagation(), hangWork(w.id))}>
+                {w.kind === 'object' && w.mount === 'floor' ? 'Place' : 'Hang'}
               </button>
             )}
           </li>
@@ -233,6 +239,55 @@ function gaps(work, works, wall) {
   return { left, right }
 }
 
+function ObjectFields({ work, update, hangWork }) {
+  const setMount = (mount) => {
+    update(work.id, { mount, placement: null })
+    setTimeout(() => hangWork(work.id), 0)
+  }
+  const setRot = (i, deg) => update(work.id, { rotation: work.rotation.map((r, k) => (k === i ? ((deg % 360) + 360) % 360 : r)) })
+  const plinth = work.plinth || { on: false, widthCm: 40, depthCm: 40, heightCm: 90 }
+  return (
+    <>
+      <NumField label="Real size (longest side)" suffix="cm" min={1} max={1000} value={work.sizeCm} onChange={(sizeCm) => update(work.id, { sizeCm })} />
+      <p className="note">
+        {work.widthCm} w × {work.heightCm} h × {work.depthCm} d cm
+      </p>
+      <div className="field">
+        <span>Turn the model upright (degrees)</span>
+        <div className="grid3">
+          {['Tilt', 'Turn', 'Roll'].map((label, i) => (
+            <div key={label} className="rot">
+              <NumField label={label} suffix="°" digits={0} value={work.rotation[i]} onChange={(d) => setRot(i, d)} />
+              <button className="mini" onClick={() => setRot(i, work.rotation[i] + 90)}>+90°</button>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span>Mounted</span>
+        <select value={work.mount} onChange={(e) => setMount(e.target.value)}>
+          <option value="wall">On the wall, on a bracket</option>
+          <option value="floor">On the floor or a plinth</option>
+        </select>
+      </div>
+      {work.mount === 'wall' ? (
+        <NumField label="Distance from wall (bracket)" suffix="cm" digits={0} min={0} max={200} value={work.bracketCm} onChange={(bracketCm) => update(work.id, { bracketCm })} />
+      ) : (
+        <>
+          <Toggle label="On a plinth" checked={plinth.on} onChange={(on) => update(work.id, { plinth: { ...plinth, on } })} />
+          {plinth.on && (
+            <div className="grid3">
+              <NumField label="Plinth w" suffix="cm" digits={0} min={5} value={plinth.widthCm} onChange={(widthCm) => update(work.id, { plinth: { ...plinth, widthCm } })} />
+              <NumField label="Plinth d" suffix="cm" digits={0} min={5} value={plinth.depthCm} onChange={(depthCm) => update(work.id, { plinth: { ...plinth, depthCm } })} />
+              <NumField label="Plinth h" suffix="cm" digits={0} min={1} value={plinth.heightCm} onChange={(heightCm) => update(work.id, { plinth: { ...plinth, heightCm } })} />
+            </div>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
 function SelectedPanel() {
   const work = useStore((s) => s.works.find((w) => w.id === s.selectedId))
   const works = useStore((s) => s.works)
@@ -246,7 +301,8 @@ function SelectedPanel() {
   const [keepRatio, setKeepRatio] = useState(true)
   if (!work) return null
 
-  const wall = work.placement && getWall(booth, work.placement.wall)
+  const onFloor = work.placement?.floor
+  const wall = work.placement && !onFloor && getWall(booth, work.placement.wall)
   const setSize = (key, val) => {
     if (!keepRatio) return update(work.id, { [key]: val })
     const r = work.aspect || work.widthCm / work.heightCm
@@ -264,14 +320,33 @@ function SelectedPanel() {
         <TextField label="Artist" value={work.artist} onChange={(artist) => update(work.id, { artist })} />
         <TextField label="Year" value={work.year} onChange={(year) => update(work.id, { year })} />
       </div>
-      <div className="grid3">
-        <NumField label="Height" suffix="cm" min={1} max={1000} value={work.heightCm} onChange={(v) => setSize('heightCm', v)} />
-        <NumField label="Width" suffix="cm" min={1} max={2000} value={work.widthCm} onChange={(v) => setSize('widthCm', v)} />
-        <NumField label="Depth" suffix="cm" min={0} max={200} value={work.depthCm} onChange={(depthCm) => update(work.id, { depthCm })} />
-      </div>
-      <Toggle label="Keep the photo's proportions" checked={keepRatio} onChange={setKeepRatio} />
+      {work.kind === 'object' ? (
+        <ObjectFields work={work} update={update} hangWork={hangWork} />
+      ) : (
+        <>
+          <div className="grid3">
+            <NumField label="Height" suffix="cm" min={1} max={1000} value={work.heightCm} onChange={(v) => setSize('heightCm', v)} />
+            <NumField label="Width" suffix="cm" min={1} max={2000} value={work.widthCm} onChange={(v) => setSize('widthCm', v)} />
+            <NumField label="Depth" suffix="cm" min={0} max={200} value={work.depthCm} onChange={(depthCm) => update(work.id, { depthCm })} />
+          </div>
+          <Toggle label="Keep the photo's proportions" checked={keepRatio} onChange={setKeepRatio} />
+        </>
+      )}
 
-      {wall ? (
+      {onFloor ? (
+        <>
+          <div className="grid2">
+            <NumField label="From centre, across" suffix="cm" digits={0} value={work.placement.x * 100} onChange={(cm) => setPlacement({ x: cm / 100 })} />
+            <NumField label="From centre, depth" suffix="cm" digits={0} value={work.placement.z * 100} onChange={(cm) => setPlacement({ z: cm / 100 })} />
+          </div>
+          <div className="row">
+            <button onClick={() => unhangWork(work.id)}>Take out</button>
+            <button className="danger" onClick={() => confirm(`Delete “${work.title}” from this booth?`) && deleteWork(work.id)}>
+              Delete
+            </button>
+          </div>
+        </>
+      ) : wall ? (
         <>
           <div className="field">
             <span>Wall</span>
@@ -318,6 +393,10 @@ function SelectedPanel() {
             </button>
           </div>
         </>
+      ) : work.kind === 'object' && work.mount === 'floor' ? (
+        <div className="row">
+          <button onClick={() => hangWork(work.id)}>Place in the booth</button>
+        </div>
       ) : (
         <div className="row">
           {getWalls(booth).map((w) => (
