@@ -1,0 +1,187 @@
+import { create } from 'zustand'
+import { persist, createJSONStorage } from 'zustand/middleware'
+import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval'
+import { getWall, getWalls, clampPlacement, round } from './geometry.js'
+
+// Frieze London Focus defaults: 25–30 m², 3.5 m white perimeter walls,
+// light grey carpet, open to the aisle.
+export const DEFAULT_BOOTH = {
+  name: 'Frieze London 2027 · Focus',
+  width: 5.5,
+  depth: 5,
+  height: 3.5,
+  walls: { back: true, left: true, right: true, front: false },
+  wallColor: '#ffffff',
+  floorColor: '#b9b9b6',
+  centreLine: 1.5,
+}
+
+const idbStorage = {
+  getItem: (k) => idbGet(k).then((v) => v ?? null),
+  setItem: (k, v) => idbSet(k, v),
+  removeItem: (k) => idbDel(k),
+}
+
+// Centre of the largest free stretch of wall that fits `work`, preferring the back wall.
+function freeSpot(walls, works, work) {
+  const w = work.widthCm / 100
+  let best = null
+  for (const wall of walls) {
+    const taken = works
+      .filter((o) => o.id !== work.id && o.placement?.wall === wall.id)
+      .map((o) => [o.placement.u - o.widthCm / 200, o.placement.u + o.widthCm / 200])
+      .sort((a, b) => a[0] - b[0])
+    let cursor = 0
+    const gaps = []
+    for (const [l, r] of taken) {
+      gaps.push([cursor, l])
+      cursor = Math.max(cursor, r)
+    }
+    gaps.push([cursor, wall.length])
+    for (const [l, r] of gaps) {
+      const size = r - l
+      if (size >= w + 0.2 && (!best || size > best.size + 0.01)) best = { wall, size, u: (l + r) / 2 }
+    }
+  }
+  return best
+}
+
+const uid = () => Math.random().toString(36).slice(2, 10)
+
+export const useStore = create(
+  persist(
+    (set, get) => ({
+      booth: DEFAULT_BOOTH,
+      works: [],
+      images: {}, // imageId -> data URL (kept in IndexedDB under img:<id>, not in the layout)
+      selectedId: null,
+      view: 'overview', // overview | eye | plan
+      showFigure: true,
+      showGrid: true,
+      lockHeight: true,
+      dragging: false,
+
+      setBooth: (patch) =>
+        set((s) => {
+          const booth = { ...s.booth, ...patch, walls: { ...s.booth.walls, ...(patch.walls || {}) } }
+          // keep hung works on their wall and inside it; unhang works whose wall was removed
+          const works = s.works.map((w) => {
+            if (!w.placement) return w
+            const wall = getWall(booth, w.placement.wall)
+            if (!wall) return { ...w, placement: null }
+            return { ...w, placement: { wall: wall.id, ...clampPlacement(wall, booth, w, w.placement.u, w.placement.v) } }
+          })
+          return { booth, works }
+        }),
+
+      addWork: async (dataUrl, aspect, title) => {
+        const id = uid()
+        const imageId = uid()
+        await idbSet('img:' + imageId, dataUrl)
+        const widthCm = 60
+        const work = {
+          id,
+          imageId,
+          title: title || 'Untitled',
+          artist: '',
+          year: '',
+          widthCm,
+          heightCm: Math.round((widthCm / aspect) * 10) / 10,
+          depthCm: 3,
+          aspect,
+          placement: null,
+        }
+        set((s) => ({ works: [...s.works, work], images: { ...s.images, [imageId]: dataUrl } }))
+        return id
+      },
+
+      updateWork: (id, patch) =>
+        set((s) => ({
+          works: s.works.map((w) => {
+            if (w.id !== id) return w
+            const next = { ...w, ...patch }
+            if (next.placement) {
+              const wall = getWall(s.booth, next.placement.wall)
+              if (wall) next.placement = { wall: wall.id, ...clampPlacement(wall, s.booth, next, next.placement.u, next.placement.v) }
+            }
+            return next
+          }),
+        })),
+
+      hangWork: (id, wallId, u, v) => {
+        const s = get()
+        const work = s.works.find((w) => w.id === id)
+        const walls = getWalls(s.booth)
+        let wall = walls.find((w) => w.id === wallId)
+        if (u == null) {
+          // no drop point: find the roomiest free stretch (on the chosen wall, or any wall)
+          const spot = freeSpot(wall ? [wall] : walls, s.works, work)
+          if (spot) {
+            wall = spot.wall
+            u = spot.u
+          }
+        }
+        wall = wall || walls[0]
+        if (!work || !wall) return
+        const pos = clampPlacement(wall, s.booth, work, u ?? wall.length / 2, v ?? s.booth.centreLine)
+        set({
+          works: s.works.map((w) => (w.id === id ? { ...w, placement: { wall: wall.id, u: round(pos.u), v: round(pos.v) } } : w)),
+          selectedId: id,
+        })
+      },
+
+      unhangWork: (id) =>
+        set((s) => ({ works: s.works.map((w) => (w.id === id ? { ...w, placement: null } : w)) })),
+
+      deleteWork: (id) => {
+        const work = get().works.find((w) => w.id === id)
+        if (work) idbDel('img:' + work.imageId)
+        set((s) => {
+          const images = { ...s.images }
+          if (work) delete images[work.imageId]
+          return {
+            works: s.works.filter((w) => w.id !== id),
+            images,
+            selectedId: s.selectedId === id ? null : s.selectedId,
+          }
+        })
+      },
+
+      select: (id) => set({ selectedId: id }),
+      setView: (view) => set({ view }),
+      set: (patch) => set(patch),
+
+      // Whole-layout file (works + images) for saving and sharing.
+      exportPreset: () => {
+        const s = get()
+        const images = {}
+        for (const w of s.works) images[w.imageId] = s.images[w.imageId]
+        return { app: 'sng-virtual-booth', version: 1, booth: s.booth, works: s.works, images }
+      },
+
+      importPreset: async (preset) => {
+        if (!preset || preset.app !== 'sng-virtual-booth') throw new Error('Not a booth preset file')
+        for (const [k, v] of Object.entries(preset.images || {})) if (v) await idbSet('img:' + k, v)
+        set({
+          booth: { ...DEFAULT_BOOTH, ...preset.booth },
+          works: preset.works || [],
+          images: preset.images || {},
+          selectedId: null,
+        })
+      },
+
+      reset: () => set({ booth: DEFAULT_BOOTH, works: [], images: {}, selectedId: null }),
+    }),
+    {
+      name: 'booth-layout',
+      storage: createJSONStorage(() => idbStorage),
+      partialize: (s) => ({ booth: s.booth, works: s.works, showFigure: s.showFigure, showGrid: s.showGrid, lockHeight: s.lockHeight }),
+      onRehydrateStorage: () => async (state) => {
+        if (!state) return
+        const images = {}
+        for (const w of state.works) images[w.imageId] = await idbGet('img:' + w.imageId)
+        useStore.setState({ images })
+      },
+    },
+  ),
+)
