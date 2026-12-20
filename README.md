@@ -27,8 +27,10 @@ Then open the address it prints (usually http://localhost:5173).
 - **Saving:** your layout is kept in this browser automatically. *Save preset* downloads a
   `.booth.json` file with the layout and images, which anyone can open with *Open preset*.
 
-## Build
+## Publish on GitHub Pages
 
-```sh
-npm run build   # static site in dist/
-```
+1. On GitHub, open the repo's **Settings → Pages** and set **Source** to **GitHub Actions**.
+2. Push to `main`. The workflow in `.github/workflows/deploy.yml` builds the app and publishes it to
+   `https://<your-user>.github.io/sng-virtual-booth/`. Progress shows under the **Actions** tab.
+
+To build by hand: `npm run build` puts the static site in `dist/`.

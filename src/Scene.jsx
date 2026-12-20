@@ -8,7 +8,7 @@ import { getWalls, getWall, wallPoint, rayWall, pickWall, round, WALL_THICKNESS 
 // Lets the HTML side (drag-and-drop from the sidebar) raycast into the scene.
 export const sceneBridge = { camera: null, gl: null }
 
-const ACCENT = '#ff5a1f'
+const ACCENT = '#161616'
 
 function Floor({ booth }) {
   return (
@@ -291,7 +291,7 @@ function WalkControls({ booth }) {
 function PlanLabels({ booth }) {
   const W = booth.width
   const D = booth.depth
-  const style = { font: '600 12px/1 system-ui', color: '#222', background: '#fffd', padding: '3px 6px', borderRadius: 4, whiteSpace: 'nowrap' }
+  const style = { font: '700 12px/1 Protokoll, Helvetica, sans-serif', color: '#161616', background: '#fafafa', padding: '4px 7px', border: '1px solid #161616', whiteSpace: 'nowrap' }
   return (
     <>
       <Html position={[0, 0.01, D / 2 + 0.35]} center style={style}>{W.toFixed(2)} m</Html>
@@ -315,8 +315,8 @@ function SceneContent() {
 
   return (
     <>
-      <color attach="background" args={['#d9d8d4']} />
-      <fog attach="fog" args={['#d9d8d4', 18, 45]} />
+      <color attach="background" args={['#e9e9e7']} />
+      <fog attach="fog" args={['#e9e9e7', 18, 45]} />
       <Lights booth={booth} />
       <Floor booth={booth} />
       {showGrid && (

@@ -377,7 +377,8 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       <header>
-        <small>Saskia Neuman Gallery · Virtual booth</small>
+        <div className="logo">SASKIA NEUMAN GALLERY</div>
+        <h3>Virtual Booth</h3>
         <input className="title" value={name} onChange={(e) => setBooth({ name: e.target.value })} />
       </header>
       <div className="scroll" ref={scroller}>
