@@ -4,7 +4,7 @@ import { useStore } from './store.js'
 import { getWall, wallPoint, rayWall, pickWall, round } from './geometry.js'
 
 // Lets the HTML side (drag-and-drop, fly-to) reach into the scene.
-export const sceneBridge = { camera: null, gl: null, fly: null }
+export const sceneBridge = { camera: null, gl: null, fly: null, capture: null }
 
 // Where to stand to look at a work: in front of it, at eye height.
 export function viewpointFor(work, booth) {
@@ -22,7 +22,7 @@ export function viewpointFor(work, booth) {
     // sculptures sticking out of the wall read best from a three-quarter angle, close up
     const out = work.bracketCm / 100 + work.depthCm / 100
     const dist = Math.min(Math.max(size * 3, 0.9), room - 0.4)
-    const eye = wallPoint(wall, work.placement.u + dist * 0.55, Math.min(1.6, work.placement.v + 0.25), out + dist * 0.8).position
+    const eye = wallPoint(wall, work.placement.u - dist * 0.55, Math.min(1.6, work.placement.v + 0.25), out + dist * 0.8).position
     const look = wallPoint(wall, work.placement.u, work.placement.v, out / 2).position
     return { pos: eye, look }
   }

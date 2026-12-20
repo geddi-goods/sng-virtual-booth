@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from './store.js'
 import { getWalls, getWall, WALL_LABELS, round } from './geometry.js'
 import { loadImageFile, titleFromFilename, fileToDataUrl } from './images.js'
+import { IMAGE_SIZES, saveImage, saveFloorPlan, floorPlanUrl } from './exports.js'
 
 // Number input that lets you type freely and commits on blur / Enter.
 function NumField({ label, value, onChange, step = 1, min, max, suffix, digits = 1 }) {
@@ -500,7 +501,7 @@ function FixturesPanel() {
         Plinths &amp; graphics <small>{fixtures.length}</small>
       </summary>
       {fixtures.length === 0 ? (
-        <p className="note">Click the floor to add a plinth or podium, or a wall to add text, a logo or a graphic.</p>
+        <p className="note">Option-click (⌥) the floor to add a plinth or podium, or a wall to add text, a logo or a graphic.</p>
       ) : (
         <ul className="works">
           {fixtures.map((f) => (
@@ -517,6 +518,51 @@ function FixturesPanel() {
           ))}
         </ul>
       )}
+    </details>
+  )
+}
+
+function ExportPanel() {
+  const [sizeId, setSizeId] = useState('16:9')
+  const [format, setFormat] = useState('png')
+  const [busy, setBusy] = useState(false)
+  const image = async () => {
+    setBusy(true)
+    try {
+      await saveImage({ sizeId, format })
+    } catch (err) {
+      alert('Could not save the image: ' + err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <details className="panel" open>
+      <summary>Export</summary>
+      <div className="grid2">
+        <label className="field">
+          <span>Image size</span>
+          <select value={sizeId} onChange={(e) => setSizeId(e.target.value)}>
+            {IMAGE_SIZES.map((s) => (
+              <option key={s.id} value={s.id}>{s.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Format</span>
+          <select value={format} onChange={(e) => setFormat(e.target.value)}>
+            <option value="png">PNG</option>
+            <option value="jpg">JPG</option>
+          </select>
+        </label>
+      </div>
+      <button className="wide" onClick={image} disabled={busy}>{busy ? 'Rendering…' : 'Save image of this view'}</button>
+      <p className="note">Saves exactly what the camera sees now, at the size above.</p>
+      <div className="files flat">
+        <button onClick={() => window.open(floorPlanUrl(), '_blank')}>View floor plan</button>
+        <button onClick={saveFloorPlan}>Download PDF</button>
+      </div>
+      <p className="note">A3 vector floor plan with wall dimensions, plinths and podiums, and a numbered list of the works.</p>
     </details>
   )
 }
@@ -576,6 +622,7 @@ export default function Sidebar() {
         <WorksPanel />
         <FixturesPanel />
         <BoothPanel />
+        <ExportPanel />
       </div>
       <FilePanel />
     </aside>

@@ -14,11 +14,12 @@ const VIEWS = [
 ]
 
 const HINTS = {
-  overview: 'Drag to orbit · right-drag to pan · scroll to zoom · drag a work to move it',
-  eye: 'Drag to look around · W A S D to walk · drag a work to move it',
+  overview: 'Drag to orbit · right-drag to pan · scroll to zoom · drag a work to move it · ⌥-click floor or wall to add',
+  eye: 'Drag to look around · W A S D to walk · drag a work to move it · ⌥-click floor or wall to add',
   viewOverview: 'Drag to orbit · scroll to zoom · click a work to go to it',
   viewEye: 'Drag to look around · arrow keys or W A S D to walk · click a work to go to it',
-  plan: 'Drag to pan · scroll to zoom',
+  plan: 'Drag to pan · scroll to zoom · ⌥-click floor to add',
+  viewPlan: 'Drag to pan · scroll to zoom',
 }
 
 // Where on the walls a screen point lands.
@@ -72,7 +73,7 @@ export default function App() {
   const setView = useStore((s) => s.setView)
   const mode = useStore((s) => s.mode)
   const set = useStore((s) => s.set)
-  const hint = mode === 'view' && view !== 'plan' ? HINTS[view === 'eye' ? 'viewEye' : 'viewOverview'] : HINTS[view]
+  const hint = mode === 'view' ? HINTS[{ eye: 'viewEye', plan: 'viewPlan', overview: 'viewOverview' }[view]] : HINTS[view]
   const [dropActive, setDropActive] = useState(false)
   const stage = useRef()
   useKeyboard()

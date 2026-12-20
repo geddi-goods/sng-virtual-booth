@@ -17,10 +17,11 @@ export { sceneBridge }
 const INK = '#161616'
 const BG = '#dedcd6'
 
-// A click (not a drag) on the floor or a wall, in edit mode, offers things to add there.
+// An Option-click on the floor or a wall, in edit mode, offers things to add there.
+// Option-click (Alt-click) only, so an ordinary click never pops up a menu.
 function openMenu(e, kind, at) {
   const s = useStore.getState()
-  if (s.mode !== 'edit' || e.delta > 4) return
+  if (s.mode !== 'edit' || e.delta > 4 || !e.nativeEvent.altKey) return
   e.stopPropagation()
   const rect = sceneBridge.gl.domElement.getBoundingClientRect()
   s.set({ menu: { x: e.nativeEvent.clientX - rect.left, y: e.nativeEvent.clientY - rect.top, kind, at }, selectedId: null })
@@ -290,6 +291,30 @@ function PlanLabels({ booth }) {
   )
 }
 
+// Renders the current view at a given pixel size and hands back an image blob.
+function CaptureBridge() {
+  const get = useThree((s) => s.get)
+  useEffect(() => {
+    const frames = (n) => new Promise((done) => {
+      const step = () => (n-- <= 0 ? done() : requestAnimationFrame(step))
+      requestAnimationFrame(step)
+    })
+    sceneBridge.capture = async ({ width, height, type = 'image/png', quality = 0.92 }) => {
+      const st = get()
+      const prev = { width: st.size.width, height: st.size.height, top: st.size.top, left: st.size.left, dpr: st.viewport.dpr }
+      st.setDpr(1)
+      st.setSize(width, height, prev.top, prev.left)
+      await frames(4)
+      const blob = await new Promise((done) => st.gl.domElement.toBlob(done, type, quality))
+      st.setDpr(prev.dpr)
+      st.setSize(prev.width, prev.height, prev.top, prev.left)
+      return blob
+    }
+    return () => (sceneBridge.capture = null)
+  }, [get])
+  return null
+}
+
 function SceneContent() {
   const booth = useStore((s) => s.booth)
   const works = useStore((s) => s.works)
@@ -387,6 +412,7 @@ export default function Scene() {
       gl={{ preserveDrawingBuffer: true, antialias: false, toneMapping: THREE.NoToneMapping }}
       onPointerMissed={(e) => e.button === 0 && useStore.getState().set({ selectedId: null, menu: null })}
     >
+      <CaptureBridge />
       <Suspense fallback={null}>
         <SceneContent />
       </Suspense>
