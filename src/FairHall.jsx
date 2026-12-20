@@ -139,7 +139,6 @@ export function Person({ position, rotation = 0, height = 1.72, color = '#3b3b3b
   )
 }
 
-const COATS = ['#2b2b2b', '#3d4250', '#6b5d4f', '#1e2a3a', '#8b8478', '#4a3a33', '#c9c2b5', '#1a1a1a', '#5a6155']
 
 function layoutRow({ fromX, toX, zBack, depth, facing, seed, skip }) {
   const r = rng(seed)
@@ -160,7 +159,7 @@ export default function FairHall({ booth, showCeiling = true }) {
   const D = booth.depth
   const H = booth.height
 
-  const { booths, people } = useMemo(() => {
+  const { booths } = useMemo(() => {
     const span = 34
     const all = []
     // our row: stands either side of ours, all open to the same aisle
@@ -177,25 +176,7 @@ export default function FairHall({ booth, showCeiling = true }) {
     // and the row behind that one
     all.push(...layoutRow({ fromX: -span, toX: span, zBack: zAcross + 2 * T, depth: 5, facing: 1, seed: 15 }))
 
-    const r = rng(99)
-    const ppl = []
-    // visitors in our aisle
-    for (let i = 0; i < 22; i++) {
-      const x = (r() - 0.5) * 40
-      if (Math.abs(x) < W / 2 + 1.5) continue // keep the view into our booth clear
-      ppl.push({ position: [x, 0, D / 2 + 0.6 + r() * (AISLE - 1.2)], rotation: r() * Math.PI * 2, height: 1.58 + r() * 0.3, color: COATS[Math.floor(r() * COATS.length)] })
-    }
-    // the far aisle
-    for (let i = 0; i < 8; i++) {
-      ppl.push({ position: [(r() - 0.5) * 40, 0, -D / 2 - 5 - 0.6 - r() * (AISLE - 1.2)], rotation: r() * Math.PI * 2, height: 1.58 + r() * 0.3, color: COATS[Math.floor(r() * COATS.length)] })
-    }
-    // a few people inside neighbouring stands
-    for (const b of all) {
-      if (r() < 0.55) continue
-      const zc = b.zBack + b.facing * (b.depth * (0.4 + r() * 0.4))
-      ppl.push({ position: [b.x0 + 0.6 + r() * (b.x1 - b.x0 - 1.2), 0, zc], rotation: b.facing > 0 ? Math.PI + (r() - 0.5) : (r() - 0.5), height: 1.58 + r() * 0.3, color: COATS[Math.floor(r() * COATS.length)] })
-    }
-    return { booths: all, people: ppl }
+    return { booths: all }
   }, [W, D])
 
   const floorTex = useMemo(() => {
@@ -233,9 +214,6 @@ export default function FairHall({ booth, showCeiling = true }) {
       </>)}
       {booths.map((b) => (
         <NeighbourBooth key={b.seed} {...b} H={H} />
-      ))}
-      {people.map((p, i) => (
-        <Person key={i} {...p} />
       ))}
     </group>
   )

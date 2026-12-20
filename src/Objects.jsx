@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { useStore } from './store.js'
 import { getWall, wallPoint } from './geometry.js'
 import { useWorkPointer } from './interaction.js'
+import Fountain from './Fountain.jsx'
 
 const INK = '#161616'
 const steel = new THREE.MeshStandardMaterial({ color: '#b9bbbd', metalness: 0.9, roughness: 0.3 })
@@ -120,7 +121,7 @@ export default function ObjectWork({ work }) {
       <primitive object={prepared.root} />
       {picker}
       {arm > 0 && (
-        <group position={[-dims.x * 0.35, -dims.y * 0.05, -dims.z / 2 - arm]}>
+        <group position={[0, -dims.y * 0.05, -dims.z / 2 - arm]}>
           <mesh material={steel} position={[0, -0.045, 0.002]} castShadow>
             <boxGeometry args={[0.03, 0.12, 0.004]} />
           </mesh>
@@ -128,6 +129,16 @@ export default function ObjectWork({ work }) {
             <boxGeometry args={[0.03, 0.004, armLen]} />
           </mesh>
         </group>
+      )}
+      {work.fountain?.on && (
+        <Fountain
+          dims={dims}
+          wallZ={-dims.z / 2 - arm}
+          height={work.placement.v}
+          bucket={work.fountain.bucket !== false}
+          drips={work.fountain.drips !== false}
+          side={(work.fountain.sideCm ?? 15) / 100}
+        />
       )}
     </group>
   )

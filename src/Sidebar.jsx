@@ -271,7 +271,17 @@ function ObjectFields({ work, update, hangWork }) {
         </select>
       </div>
       {work.mount === 'wall' ? (
-        <NumField label="Distance from wall (bracket)" suffix="cm" digits={0} min={0} max={200} value={work.bracketCm} onChange={(bracketCm) => update(work.id, { bracketCm })} />
+        <>
+          <NumField label="Distance from wall (bracket)" suffix="cm" digits={0} min={0} max={200} value={work.bracketCm} onChange={(bracketCm) => update(work.id, { bracketCm })} />
+          <Toggle label="Tubes running down to the floor" checked={!!work.fountain?.on} onChange={(on) => update(work.id, { fountain: { bucket: true, drips: true, sideCm: 15, ...work.fountain, on } })} />
+          {work.fountain?.on && (
+            <div className="row">
+              <Toggle label="Bucket of water" checked={work.fountain.bucket !== false} onChange={(bucket) => update(work.id, { fountain: { ...work.fountain, bucket } })} />
+              <Toggle label="Dripping water" checked={work.fountain.drips !== false} onChange={(drips) => update(work.id, { fountain: { ...work.fountain, drips } })} />
+              <NumField label="Bucket to the side" suffix="cm" digits={0} min={-100} max={100} value={work.fountain.sideCm ?? 15} onChange={(sideCm) => update(work.id, { fountain: { ...work.fountain, sideCm } })} />
+            </div>
+          )}
+        </>
       ) : (
         <>
           <Toggle label="On a plinth" checked={plinth.on} onChange={(on) => update(work.id, { plinth: { ...plinth, on } })} />
@@ -413,6 +423,104 @@ function SelectedPanel() {
   )
 }
 
+const FIXTURE_NAMES = { plinth: 'Plinth', podium: 'Podium', graphic: 'Wall graphic' }
+const fixtureName = (f) => (f.type === 'graphic' ? (f.imageId ? f.title || 'Logo / graphic' : `“${(f.text || '').split('\n')[0]}”`) : FIXTURE_NAMES[f.type])
+
+function FixturePanel() {
+  const f = useStore((s) => s.fixtures.find((x) => x.id === s.selectedId))
+  const booth = useStore((s) => s.booth)
+  const update = useStore((s) => s.updateFixture)
+  const remove = useStore((s) => s.deleteFixture)
+  if (!f) return null
+  const up = (patch) => update(f.id, patch)
+  const setPlacement = (patch) => up({ placement: { ...f.placement, ...patch } })
+  const colours = f.type === 'graphic' ? ['#161616', '#ffffff', '#0b1660', '#b42318', '#8a6a3f'] : ['#f6f5f1', '#e4e0d7', '#bdb9b0', '#161616', '#0b1660']
+  return (
+    <details className="panel selected" open>
+      <summary>{f.type === 'graphic' ? 'Wall graphic' : FIXTURE_NAMES[f.type]}</summary>
+      {f.type === 'graphic' ? (
+        <>
+          {!f.imageId && (
+            <label className="field">
+              <span>Text (Enter for a new line)</span>
+              <textarea rows={2} value={f.text} onChange={(e) => up({ text: e.target.value })} />
+            </label>
+          )}
+          <div className="grid2">
+            <NumField label="Width" suffix="cm" digits={0} min={2} max={2000} value={f.widthCm} onChange={(widthCm) => up({ widthCm })} />
+            <NumField label="Height (follows width)" suffix="cm" digits={1} value={f.heightCm} onChange={() => {}} />
+          </div>
+          {!f.imageId && <Swatches label="Colour" value={f.color} options={colours} onChange={(color) => up({ color })} />}
+          <div className="field">
+            <span>Wall</span>
+            <select value={f.placement.wall} onChange={(e) => setPlacement({ wall: e.target.value })}>
+              {getWalls(booth).map((w) => (
+                <option key={w.id} value={w.id}>{WALL_LABELS[w.id]}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid2">
+            <NumField label="Left edge from wall end" suffix="cm" digits={0} value={(f.placement.u - f.widthCm / 200) * 100} onChange={(cm) => setPlacement({ u: cm / 100 + f.widthCm / 200 })} />
+            <NumField label="Centre height" suffix="cm" digits={0} value={f.placement.v * 100} onChange={(cm) => setPlacement({ v: cm / 100 })} />
+          </div>
+          <div className="row">
+            <button onClick={() => setPlacement({ u: getWall(booth, f.placement.wall).length / 2 })}>Centre on wall</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="grid3">
+            <NumField label="Width" suffix="cm" digits={0} min={5} max={1000} value={f.widthCm} onChange={(widthCm) => up({ widthCm })} />
+            <NumField label="Depth" suffix="cm" digits={0} min={5} max={1000} value={f.depthCm} onChange={(depthCm) => up({ depthCm })} />
+            <NumField label="Height" suffix="cm" digits={0} min={1} max={300} value={f.heightCm} onChange={(heightCm) => up({ heightCm })} />
+          </div>
+          <Swatches label="Colour" value={f.color} options={colours} onChange={(color) => up({ color })} />
+          <div className="grid3">
+            <NumField label="Turn" suffix="°" digits={0} value={f.rotation || 0} onChange={(rotation) => up({ rotation: ((rotation % 360) + 360) % 360 })} />
+            <NumField label="Across" suffix="cm" digits={0} value={f.placement.x * 100} onChange={(cm) => setPlacement({ x: cm / 100 })} />
+            <NumField label="Depth pos." suffix="cm" digits={0} value={f.placement.z * 100} onChange={(cm) => setPlacement({ z: cm / 100 })} />
+          </div>
+          <p className="note">Drag it across the floor to move it. Across and depth are measured from the middle of the booth.</p>
+        </>
+      )}
+      <div className="row">
+        <button className="danger" onClick={() => remove(f.id)}>Delete</button>
+      </div>
+    </details>
+  )
+}
+
+function FixturesPanel() {
+  const fixtures = useStore((s) => s.fixtures)
+  const selectedId = useStore((s) => s.selectedId)
+  const select = useStore((s) => s.select)
+  return (
+    <details className="panel" open>
+      <summary>
+        Plinths &amp; graphics <small>{fixtures.length}</small>
+      </summary>
+      {fixtures.length === 0 ? (
+        <p className="note">Click the floor to add a plinth or podium, or a wall to add text, a logo or a graphic.</p>
+      ) : (
+        <ul className="works">
+          {fixtures.map((f) => (
+            <li key={f.id} className={f.id === selectedId ? 'on' : ''} onClick={() => select(f.id)}>
+              <div className="thumb3d">{f.type === 'graphic' ? 'Aa' : '▭'}</div>
+              <div>
+                <b>{fixtureName(f)}</b>
+                <small>
+                  {f.type === 'graphic' ? `${Math.round(f.widthCm)} cm wide · ${WALL_LABELS[f.placement?.wall] || ''}` : `${f.widthCm} × ${f.depthCm} × ${f.heightCm} cm`}
+                </small>
+              </div>
+              <span />
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  )
+}
+
 function FilePanel() {
   const exportPreset = useStore((s) => s.exportPreset)
   const importPreset = useStore((s) => s.importPreset)
@@ -464,7 +572,9 @@ export default function Sidebar() {
       </header>
       <div className="scroll" ref={scroller}>
         <SelectedPanel />
+        <FixturePanel />
         <WorksPanel />
+        <FixturesPanel />
         <BoothPanel />
       </div>
       <FilePanel />

@@ -146,3 +146,14 @@ button.mini { padding: 3px 8px; font-size: 12px; }
 .thumb3d { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--ink); font-weight: 700; font-size: 12px; }
 .rot .field { margin-bottom: 4px; }
 .rot .mini { width: 100%; }
+
+.addmenu {
+  position: absolute; z-index: 5; background: var(--paper); border: 1px solid var(--ink); padding: 10px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 190px; transform: translate(8px, 8px);
+}
+.addmenu h3 { margin: 2px 0 2px; }
+.addmenu button { text-align: left; }
+.addmenu button.work { border-color: var(--gray); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+.addmenu button.ghost { text-align: center; }
+.field textarea { width: 100%; border: 0; border-bottom: 1px solid var(--gray); background: transparent; padding: 5px 0; font: inherit; resize: vertical; }
+.field textarea:focus { outline: none; border-color: var(--ink); }

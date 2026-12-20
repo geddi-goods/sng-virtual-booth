@@ -54,6 +54,22 @@ function clampFloor(booth, work, p) {
   return { floor: true, x: round(Math.min(mx, Math.max(-mx, p.x))), z: round(Math.min(mz, Math.max(-mz, p.z))) }
 }
 
+// Keep a plinth inside the booth, or a wall graphic on its wall.
+function clampFixture(booth, f) {
+  if (f.placement?.floor) {
+    const half = Math.max(f.widthCm, f.depthCm) / 200
+    const mx = Math.max(booth.width / 2 - half, 0)
+    const mz = Math.max(booth.depth / 2 - half, 0)
+    return { ...f, placement: { floor: true, x: round(Math.min(mx, Math.max(-mx, f.placement.x))), z: round(Math.min(mz, Math.max(-mz, f.placement.z))) } }
+  }
+  if (f.placement?.wall) {
+    const wall = getWall(booth, f.placement.wall)
+    if (!wall) return { ...f, placement: null }
+    return { ...f, placement: { wall: wall.id, ...clampPlacement(wall, booth, f, f.placement.u, f.placement.v) } }
+  }
+  return f
+}
+
 const uid = () => Math.random().toString(36).slice(2, 10)
 
 export const useStore = create(
@@ -64,8 +80,10 @@ export const useStore = create(
       images: {}, // imageId -> data URL (kept in IndexedDB under img:<id>, not in the layout)
       selectedId: null,
       view: 'overview', // overview | eye | plan
-      showFigure: true,
-      showGrid: true,
+      showFigure: false,
+      showGrid: false,
+      fixtures: [], // plinths, podiums and wall graphics that aren't artworks
+      menu: null, // the click-to-add menu: { x, y, kind: 'floor' | 'wall', at }
       showFair: true,
       mode: new URLSearchParams(location.search).has('view') ? 'view' : 'edit', // edit | view
       lockHeight: true,
@@ -82,7 +100,7 @@ export const useStore = create(
             if (!wall) return { ...w, placement: null }
             return { ...w, placement: { wall: wall.id, ...clampPlacement(wall, booth, w, w.placement.u, w.placement.v) } }
           })
-          return { booth, works }
+          return { booth, works, fixtures: s.fixtures.map((f) => clampFixture(booth, f)).filter((f) => f.placement) }
         }),
 
       addWork: async (dataUrl, aspect, title) => {
@@ -192,6 +210,22 @@ export const useStore = create(
         })
       },
 
+      addFixture: (f) => {
+        const id = uid()
+        set((s) => ({ fixtures: [...s.fixtures, clampFixture(s.booth, { ...f, id })], selectedId: id, menu: null }))
+        return id
+      },
+      updateFixture: (id, patch) =>
+        set((s) => ({ fixtures: s.fixtures.map((f) => (f.id === id ? clampFixture(s.booth, { ...f, ...patch }) : f)) })),
+      deleteFixture: (id) =>
+        set((s) => ({ fixtures: s.fixtures.filter((f) => f.id !== id), selectedId: s.selectedId === id ? null : s.selectedId })),
+      addGraphicImage: async (dataUrl) => {
+        const imageId = uid()
+        await idbSet('img:' + imageId, dataUrl)
+        set((s) => ({ images: { ...s.images, [imageId]: dataUrl } }))
+        return imageId
+      },
+
       select: (id) => set({ selectedId: id }),
       setView: (view) => set({ view }),
       set: (patch) => set(patch),
@@ -201,7 +235,8 @@ export const useStore = create(
         const s = get()
         const images = {}
         for (const w of s.works) images[w.imageId] = s.images[w.imageId]
-        return { app: 'sng-virtual-booth', version: 1, booth: s.booth, works: s.works, images }
+        for (const f of s.fixtures) if (f.imageId) images[f.imageId] = s.images[f.imageId]
+        return { app: 'sng-virtual-booth', version: 1, booth: s.booth, works: s.works, fixtures: s.fixtures, images }
       },
 
       importPreset: async (preset) => {
@@ -210,21 +245,26 @@ export const useStore = create(
         set({
           booth: { ...DEFAULT_BOOTH, ...preset.booth },
           works: preset.works || [],
+          fixtures: preset.fixtures || [],
           images: preset.images || {},
           selectedId: null,
         })
       },
 
-      reset: () => set({ booth: DEFAULT_BOOTH, works: [], images: {}, selectedId: null }),
+      reset: () => set({ booth: DEFAULT_BOOTH, works: [], fixtures: [], images: {}, selectedId: null }),
     }),
     {
       name: 'booth-layout',
+      version: 2,
+      // v2: visitors and the floor grid start hidden; plinths and graphics added
+      migrate: (state) => ({ ...state, showFigure: false, showGrid: false, fixtures: state.fixtures || [] }),
       storage: createJSONStorage(() => idbStorage),
-      partialize: (s) => ({ booth: s.booth, works: s.works, showFigure: s.showFigure, showGrid: s.showGrid, showFair: s.showFair, lockHeight: s.lockHeight }),
+      partialize: (s) => ({ booth: s.booth, works: s.works, fixtures: s.fixtures, showFigure: s.showFigure, showGrid: s.showGrid, showFair: s.showFair, lockHeight: s.lockHeight }),
       onRehydrateStorage: () => async (state) => {
         if (!state) return
         const images = {}
         for (const w of state.works) images[w.imageId] = await idbGet('img:' + w.imageId)
+        for (const f of state.fixtures || []) if (f.imageId) images[f.imageId] = await idbGet('img:' + f.imageId)
         useStore.setState({ images })
       },
     },

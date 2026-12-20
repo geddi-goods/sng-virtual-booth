@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import Scene, { sceneBridge } from './Scene.jsx'
 import Sidebar from './Sidebar.jsx'
 import { useStore } from './store.js'
+import { FIXTURE_PRESETS } from './Fixtures.jsx'
 import { pickWall, getWall, round } from './geometry.js'
 import { loadImageFile, titleFromFilename, fileToDataUrl } from './images.js'
 
@@ -40,7 +41,7 @@ function useKeyboard() {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
       const s = useStore.getState()
       const work = s.works.find((w) => w.id === s.selectedId)
-      if (e.key === 'Escape') return s.select(null)
+      if (e.key === 'Escape') return s.set({ selectedId: null, menu: null })
       if (s.mode !== 'edit' || !work?.placement) return
       if (work.placement.floor) {
         const step = e.shiftKey ? 0.1 : 0.01
@@ -129,6 +130,7 @@ export default function App() {
           {mode === 'edit' ? 'Preview' : 'Edit'}
         </button>
         {mode === 'edit' ? <SelectionBadge /> : <ViewerOverlay />}
+        {mode === 'edit' && <AddMenu />}
       </main>
       {mode === 'edit' && <Sidebar />}
     </div>
@@ -176,5 +178,63 @@ function ViewerOverlay() {
         </div>
       )}
     </>
+  )
+}
+
+// The menu that opens where you click on the floor or a wall.
+function AddMenu() {
+  const menu = useStore((s) => s.menu)
+  const works = useStore((s) => s.works)
+  const fileRef = useRef()
+  if (!menu) return null
+  const s = useStore.getState()
+  const close = () => s.set({ menu: null })
+  const addBlock = (preset) => {
+    const { label, ...f } = FIXTURE_PRESETS[preset]
+    s.addFixture({ ...f, placement: { floor: true, x: menu.at.x, z: menu.at.z } })
+  }
+  const addText = () => {
+    const { label, ...f } = FIXTURE_PRESETS.text
+    s.addFixture({ ...f, placement: { wall: menu.at.wall, u: menu.at.u, v: menu.at.v } })
+  }
+  const addImage = async (file) => {
+    if (!file) return
+    const dataUrl = await fileToDataUrl(file)
+    const imageId = await s.addGraphicImage(dataUrl)
+    s.addFixture({ type: 'graphic', imageId, title: titleFromFilename(file.name), widthCm: 60, heightCm: 30, depthCm: 0.2, color: '#161616', placement: { wall: menu.at.wall, u: menu.at.u, v: menu.at.v } })
+  }
+  const stored = works.filter((w) => !w.placement && (menu.kind === 'wall' ? !(w.kind === 'object' && w.mount === 'floor') : w.kind === 'object' && w.mount === 'floor'))
+  const place = (w) => {
+    if (menu.kind === 'wall') s.hangWork(w.id, menu.at.wall, menu.at.u, s.lockHeight ? undefined : menu.at.v)
+    else s.hangWork(w.id, null, menu.at.x, menu.at.z)
+    close()
+  }
+  return (
+    <div className="addmenu" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
+      <h3>{menu.kind === 'wall' ? 'Add to this wall' : 'Add to the floor'}</h3>
+      {menu.kind === 'floor' ? (
+        <>
+          <button onClick={() => addBlock('plinth')}>Plinth</button>
+          <button onClick={() => addBlock('podium')}>Podium</button>
+        </>
+      ) : (
+        <>
+          <button onClick={addText}>Text</button>
+          <button onClick={() => fileRef.current.click()}>Logo or graphic…</button>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => addImage(e.target.files[0])} />
+        </>
+      )}
+      {stored.length > 0 && (
+        <>
+          <h3>{menu.kind === 'wall' ? 'Hang here' : 'Place here'}</h3>
+          {stored.slice(0, 8).map((w) => (
+            <button key={w.id} className="work" onClick={() => place(w)}>
+              {w.title}
+            </button>
+          ))}
+        </>
+      )}
+      <button className="ghost" onClick={close}>Cancel</button>
+    </div>
   )
 }

@@ -8,6 +8,7 @@ import { useStore } from './store.js'
 import { getWalls, getWall, wallPoint, WALL_THICKNESS } from './geometry.js'
 import { sceneBridge, useWorkPointer } from './interaction.js'
 import ObjectWork from './Objects.jsx'
+import Fixtures from './Fixtures.jsx'
 import { carpetTexture } from './textures.js'
 import FairHall, { BoothTruss, Person, wallMat } from './FairHall.jsx'
 
@@ -15,6 +16,15 @@ export { sceneBridge }
 
 const INK = '#161616'
 const BG = '#dedcd6'
+
+// A click (not a drag) on the floor or a wall, in edit mode, offers things to add there.
+function openMenu(e, kind, at) {
+  const s = useStore.getState()
+  if (s.mode !== 'edit' || e.delta > 4) return
+  e.stopPropagation()
+  const rect = sceneBridge.gl.domElement.getBoundingClientRect()
+  s.set({ menu: { x: e.nativeEvent.clientX - rect.left, y: e.nativeEvent.clientY - rect.top, kind, at }, selectedId: null })
+}
 
 function Carpet({ booth }) {
   const tex = useMemo(() => {
@@ -24,7 +34,7 @@ function Carpet({ booth }) {
     return t
   }, [booth.width, booth.depth])
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[0, 0.004, 0]} receiveShadow>
+    <mesh rotation-x={-Math.PI / 2} position={[0, 0.004, 0]} receiveShadow onClick={(e) => openMenu(e, 'floor', { x: e.point.x, z: e.point.z })}>
       <planeGeometry args={[booth.width, booth.depth]} />
       <meshStandardMaterial color={booth.floorColor} roughness={1} bumpMap={tex} bumpScale={1.2} roughnessMap={tex} />
     </mesh>
@@ -36,7 +46,19 @@ function Walls({ booth }) {
   return getWalls(booth).map((wall) => {
     const mid = wallPoint(wall, wall.length / 2, booth.height / 2, -T / 2)
     return (
-      <mesh key={wall.id} position={mid.position} rotation-y={mid.rotationY} material={wallMat(booth.wallColor)} receiveShadow castShadow>
+      <mesh
+        key={wall.id}
+        position={mid.position}
+        rotation-y={mid.rotationY}
+        material={wallMat(booth.wallColor)}
+        receiveShadow
+        castShadow
+        onClick={(e) => {
+          if (e.ray.direction.x * wall.normal[0] + e.ray.direction.z * wall.normal[1] >= 0) return // the outside of the wall
+          const u = (e.point.x - wall.start[0]) * wall.dir[0] + (e.point.z - wall.start[1]) * wall.dir[1]
+          openMenu(e, 'wall', { wall: wall.id, u, v: e.point.y })
+        }}
+      >
         <boxGeometry args={[wall.length + 2 * T, booth.height, T]} />
       </mesh>
     )
@@ -315,6 +337,7 @@ function SceneContent() {
       {works.filter((w) => w.placement).map((w) =>
         w.kind === 'object' ? <ObjectWork key={w.id} work={w} /> : <Artwork key={w.id} work={w} />,
       )}
+      <Fixtures />
       {showFigure && <Person position={[-booth.width / 2 + 0.9, 0, booth.depth / 2 - 0.6]} rotation={Math.PI * 0.85} height={1.75} color="#55524c" />}
       {view === 'plan' && (
         <>
@@ -362,7 +385,7 @@ export default function Scene() {
       dpr={[1, 2]}
       camera={{ fov: 45, near: 0.05, far: 200, position: [3, 3.4, 9] }}
       gl={{ preserveDrawingBuffer: true, antialias: false, toneMapping: THREE.NoToneMapping }}
-      onPointerMissed={(e) => e.button === 0 && useStore.getState().select(null)}
+      onPointerMissed={(e) => e.button === 0 && useStore.getState().set({ selectedId: null, menu: null })}
     >
       <Suspense fallback={null}>
         <SceneContent />

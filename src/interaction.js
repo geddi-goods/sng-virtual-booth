@@ -18,6 +18,14 @@ export function viewpointFor(work, booth) {
   const wall = getWall(booth, work.placement?.wall)
   if (!wall) return null
   const room = wall.id === 'back' || wall.id === 'front' ? booth.depth : booth.width
+  if (work.kind === 'object') {
+    // sculptures sticking out of the wall read best from a three-quarter angle, close up
+    const out = work.bracketCm / 100 + work.depthCm / 100
+    const dist = Math.min(Math.max(size * 3, 0.9), room - 0.4)
+    const eye = wallPoint(wall, work.placement.u + dist * 0.55, Math.min(1.6, work.placement.v + 0.25), out + dist * 0.8).position
+    const look = wallPoint(wall, work.placement.u, work.placement.v, out / 2).position
+    return { pos: eye, look }
+  }
   const dist = Math.min(Math.max(size * 1.7, 1.6), room - 0.4)
   const eye = wallPoint(wall, work.placement.u, 1.6, dist).position
   const look = wallPoint(wall, work.placement.u, work.placement.v, 0).position
@@ -29,13 +37,16 @@ const hitPoint = new THREE.Vector3()
 
 // Pointer handling shared by pictures and objects: click to select (and, when
 // viewing, fly to the work); drag along the walls, or across the floor.
-export function useWorkPointer(work) {
+export function useWorkPointer(work, collection = 'works') {
+  const isFixture = collection === 'fixtures'
   const drag = useRef(null)
 
   const onPointerDown = (e) => {
     e.stopPropagation()
     const s = useStore.getState()
+    if (s.mode !== 'edit' && isFixture) return
     s.select(work.id)
+    s.set({ menu: null })
     if (s.mode !== 'edit') {
       const vp = viewpointFor(work, s.booth)
       if (vp && s.view === 'plan') s.setView('overview')
@@ -60,19 +71,20 @@ export function useWorkPointer(work) {
     if (!drag.current) return
     e.stopPropagation()
     const s = useStore.getState()
-    const current = s.works.find((w) => w.id === work.id)
+    const current = s[collection].find((w) => w.id === work.id)
+    const update = isFixture ? s.updateFixture : s.updateWork
     if (!current?.placement) return
     if (drag.current.floor) {
       if (!e.ray.intersectPlane(floorPlane, hitPoint)) return
-      s.updateWork(work.id, { placement: { floor: true, x: round(hitPoint.x + drag.current.dx), z: round(hitPoint.z + drag.current.dz) } })
+      update(work.id, { placement: { floor: true, x: round(hitPoint.x + drag.current.dx), z: round(hitPoint.z + drag.current.dz) } })
       return
     }
     const hit = pickWall(e.ray, s.booth)
     if (!hit) return
     if (hit.wall.id !== drag.current.wall) drag.current = { wall: hit.wall.id, du: 0, dv: 0 }
     const u = round(hit.u + drag.current.du)
-    const v = s.lockHeight ? current.placement.v : round(hit.v + drag.current.dv)
-    s.updateWork(work.id, { placement: { wall: hit.wall.id, u, v } })
+    const v = s.lockHeight && !isFixture ? current.placement.v : round(hit.v + drag.current.dv)
+    update(work.id, { placement: { wall: hit.wall.id, u, v } })
   }
 
   const onPointerUp = (e) => {
@@ -85,6 +97,7 @@ export function useWorkPointer(work) {
 
   const editing = () => useStore.getState().mode === 'edit'
   return {
+    onClick: (e) => e.stopPropagation(),
     onPointerDown,
     onPointerMove,
     onPointerUp,
